@@ -1,0 +1,1287 @@
+---
+title: "Code_for_HF_GMB_manuscript_2026_04_01"
+output: html_document
+date: "2026-03-01"
+---
+
+# Load packages 
+```{r}
+ipak <- function(pkg){
+  new.pkg <- pkg[!(pkg %in% installed.packages()[, "Package"])]
+  if (length(new.pkg)) 
+    install.packages(new.pkg, dependencies = TRUE)
+  sapply(pkg, require, character.only = TRUE)
+}
+
+ipak(packages)
+
+#BiocManager::install("mixOmics")
+#BiocManager::install("mixOmicsTeam/mixOmics")
+
+packages <- c("ggplot2", "plyr", "reshape2", "RColorBrewer", "scales",
+              "grid", "dplyr", "readxl", "Hmisc", "GGally",
+              "ggbeeswarm", "vegan", "ade4", "cluster", "reshape", 
+              "data.table", "ggpubr", "beeswarm", 
+              "VennDiagram", "corrplot", "indicspecies",
+              "ggbiplot", "remotes", "lme4", "tidyverse", "afex", "pheatmap", 
+              "janitor", "tidyr", "xlsx", "phyloseq", "ape")
+
+ipak(packages)
+```
+
+
+# Import figshare data
+```{r}
+# prepare package
+install.packages("readxl") 
+library(readxl)
+# "/Desktop/30422413/HF_GMB_Figshare_dataset_2025_10_28.xlsx", downloaded from Figshare 
+
+# import excel "/Desktop/30422413/HF_GMB_Figshare_dataset_2025_10_28.xlsx"
+my_data <- read_excel("/Desktop/30422413/HF_GMB_Figshare_dataset_2025_10_28.xlsx")
+my_data = as.data.frame(my_data)
+rownames(my_data) = my_data$record_id
+my_data = my_data[,-1]
+my_data[1,261:1115] = merged_hf_healthy[1,400:1254]
+#merged_hf_healthy[,400:539]
+#colnames(merged_hf_healthy)[1255:1263] #ad
+#colnames(merged_hf_healthy)[400:539] #fam
+#colnames(merged_hf_healthy)[540:727] #gen
+#colnames(merged_hf_healthy)[728:948] #spec
+#colnames(merged_hf_healthy)[949:1254] #path
+
+# pull in the melonnPan data and append/cbind to my_data
+melonnpan_data = read_excel(path = "anonymized_names_melonnpan.xlsx", sheet = "final_melonnPan")
+melonnpan_data = as.data.frame(melonnpan_data)
+rownames(melonnpan_data) = melonnpan_data[,1]
+melonnpan_data = melonnpan_data[,-1]
+
+melonnpan_subset = melonnpan_data[intersect(rownames(my_data), rownames(melonnpan_data)), ]
+melonnpan_subset[,5:70]
+
+# FINAL HF healthy data (includes all samples + melonnPan)
+final_hf_healthy_data = cbind(my_data, melonnpan_subset[,5:70])
+colnames(final_hf_healthy_data)[185:260]
+# metadata 1:184
+# cytokines 185:260
+# all families 261:400
+# all genera 401:588
+# all species 589:809
+# all pathways 810:1115
+# alpha diversity all 1116:1124, select c(1116:1117, 1121:1122)
+# targeted metabolites 1125:1129
+# lipids 1130:1879
+# untargeted metabolites 1880:2346
+# melonnPan metabolites 2347:2412
+
+# make the new dataset with melonnpan available as excel in Figshare
+write.xlsx(final_hf_healthy_data, file = "final_hf_healthy_data_v2_2026_03_24.xlsx")
+
+#install.packages("openxlsx") # Install the package (only need to do this once)
+#library(openxlsx) # Load the package
+
+# need to revise variables to correct format
+final_hf_healthy_data
+# clean up the data for myself to be able to write necessary code
+save(final_hf_healthy_data, file = "final_hf_healthy_data.RData")
+```
+
+
+# Clean up variables
+```{r}
+# need to revise variables to correct format
+# only metadata
+colnames(final_hf_healthy_data)[1:184]
+
+# chr --> factor
+final_hf_healthy_data[,c(1:3, 6:7,9:12,28:90,149:156)]
+# clean up the data for myself to be able to write necessary code
+
+#install.packages("dplyr")
+#library(dplyr)
+final_hf_healthy_data = final_hf_healthy_data %>%
+  mutate(across(all_of(c(1:3, 6:7,9:12,28:90,149:156)), as.factor))
+
+# chr --> dbl 
+final_hf_healthy_data[,c(25:27)]
+final_hf_healthy_data = final_hf_healthy_data %>%
+  mutate(across(c(25:27), as.numeric))
+```
+
+
+# Limited GMB dataset
+```{r}
+# at the end, will need to have a new dataset with limited GMB 
+colnames(final_hf_gmbLim)[1617:1726] # these are the limited GMB features
+target_colnames <- colnames(final_hf_gmbLim)[1617:1726]
+matched_indices <- which(colnames(final_hf_healthy_data) %in% target_colnames)
+final_hf_healthy_data[matched_indices]
+
+final_hf_healthy_limGmb = final_hf_healthy_data[,c(1:260,matched_indices,1116:1117,1121:1122,1125:2412)]
+
+colnames(final_hf_healthy_limGmb)
+# metadata 1:184
+# cytokines 185:260
+# lim fam 261:277
+# lim gen 278:303
+# lim species 304:339
+# lim path 340:370
+# alpha div 371:374
+# # targeted metabolites 375:379
+# lipids 380:1129
+# untargeted metabolites 1130:1596
+# melonnPan metabolites 1597:1662
+
+#save the limGmb dataset for figshare
+write.xlsx(final_hf_healthy_limGmb, file = "final_hf_healthy_limitedGmb_data_v2_2026_03_24.xlsx")
+```
+
+
+# Final datasets are:
+```{r}
+final_hf_healthy_data
+# metadata 1:184
+# cytokines 185:260
+# all families 261:400
+# all genera 401:588
+# all species 589:809
+# all pathways 810:1115
+# alpha diversity all 1116:1124, select c(1116:1117, 1121:1122)
+# targeted metabolites 1125:1129
+# lipids 1130:1879
+# untargeted metabolites 1880:2346
+# melonnPan metabolites 2347:2412
+
+final_hf_healthy_limGmb
+# metadata 1:184
+# cytokines 185:260
+# lim fam 261:277
+# lim gen 278:303
+# lim species 304:339
+# lim path 340:370
+# alpha div 371:374
+# targeted metabolites 375:379
+# lipids 380:1129
+# untargeted metabolites 1130:1596
+# melonnPan metabolites 1597:1662
+```
+
+
+# HF vs healthy GMB comparisons
+```{r}
+# all families 261:400
+# all genera 401:588
+# all species 589:809
+# all pathways 810:1115
+# alpha diversity all 1116:1124, select c(1116:1117, 1121:1122)
+# melonnPan metabolites 2347:2412
+# targeted metabolites 1125:1129
+
+#### Linear mixed model - example with gut microbiome families #### 
+mix = c()
+for (i in 261:400){   # iterating through microbiome features, indices above
+  fit1 = lmer(final_hf_healthy_data[,i] ~ age + sex + race + bmi + fiber + 
+                sweet_proc_carbs + salty_proc_carbs + meat + fish + cheese + 
+                hf + (1|participant_id), data = final_hf_healthy_data)
+  s = summary(fit1)
+  row = c(s$coefficients[,1], s$coefficients[,5])
+  mix = rbind(mix, row)
+}
+mix = as.data.frame(mix)
+colnames(mix) = c("Intercept coefficient", "Age coef", 
+                  "Sex coef", "Race2 coef", "Race3 coef", "Race4 coef", 
+                  "Race5 coef", "Race6 coef", "BMI coef", "fiber_coef",
+                  "sweet_proc_carb_coef", "salty_proc_carb_coef", 
+                  "meat_coef", "fish_coef", "cheese_coef", "hf_coef", 
+                  "Intercept p-value", "Age p-value", "Sex p-value", 
+                  "Race2 p", "Race3 p", "Race4 p", "Race5 p", "Race6 p",
+                  "BMI p-value", "fiber_p", "sweet_proc_carb_p",
+                  "salty_proc_carb_p", "meat_p", "fish_p", 
+                  "cheese_p", "hf_pVal")
+rownames(mix) = colnames(final_hf_healthy_data)[261:400]
+fdr = p.adjust(mix[,32], method = "fdr")
+mix = cbind(mix, fdr)
+mix = mix[order(mix$hf_pVal), ]
+# write table
+write.xlsx(as.data.frame(mix), 
+           file = " /Desktop/testing_code_2026_03_24.xlsx", 
+           append = TRUE, rowNames = TRUE, sheetName = "families")
+
+
+#### Beta diversity analyses ####
+# Phylogenetic tree for UniFrac
+#A phylogenetic tree is generated with `rtree()` covering all `r ncol(species)` Bracken species. Because the full species set includes many rare species absent from some samples, presence/absence variation is sufficient for unweighted UniFrac without any additional threshold.
+
+set.seed(42)
+phy_tree_obj <- rtree(ncol(species), tip.label = colnames(species))
+
+#Three distance metrics computed on raw Bracken read counts:
+
+#- **Bray-Curtis** (self-normalised by the BC formula â€” unaffected by sequencing depth)
+#- **Unweighted UniFrac** 
+#- **Weighted UniFrac** 
+
+# â”€â”€ Build phyloseq objects â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+SAMP <- sample_data(meta)
+sample_names(SAMP) <- rownames(meta)
+
+OTU_bc <- otu_table(t(species), taxa_are_rows = TRUE)
+OTU_uf <- otu_table(t(species), taxa_are_rows = TRUE)
+
+physeq_bc <- phyloseq(OTU_bc, SAMP)
+physeq_uf <- phyloseq(OTU_uf, SAMP, phy_tree_obj)
+
+# â”€â”€ Covariates for PERMANOVA â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+covariates   <- c("age", "sex", "race", "bmi",
+                  "fiber", "sweet_proc_carbs", "salty_proc_carbs",
+                  "meat", "fish", "cheese")
+covs_present <- covariates[covariates %in% colnames(meta)]
+if (length(covs_present) < length(covariates))
+  warning("Covariates missing from metadata: ",
+          paste(setdiff(covariates, covs_present), collapse = ", "))
+
+# â”€â”€ Distance loop â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+distlist  <- c("bray-curtis", "UniFrac", "Weighted UniFrac")
+plot_list <- list()
+
+for (plotid in seq_along(distlist)) {
+  distname <- distlist[plotid]
+
+  if (distname == "bray-curtis") {
+    curdist      <- vegdist(species, method = "bray")
+    distmat      <- as.matrix(curdist)
+    pcoa_res     <- cmdscale(curdist, eig = TRUE, k = 2)
+    sample_order <- rownames(species)
+
+  } else if (distname == "UniFrac") {
+    curdist      <- phyloseq::distance(physeq_uf, method = "unifrac")
+    distmat      <- as.matrix(curdist)
+    ord          <- ape::pcoa(curdist)
+    pcoa_res     <- list(points = ord$vectors[, 1:2], eig = ord$values$Eigenvalues)
+    sample_order <- rownames(ord$vectors)
+
+  } else if (distname == "Weighted UniFrac") {
+    curdist      <- phyloseq::distance(physeq_uf, method = "wunifrac")
+    distmat      <- as.matrix(curdist)
+    ord          <- ape::pcoa(curdist)
+    pcoa_res     <- list(points = ord$vectors[, 1:2], eig = ord$values$Eigenvalues)
+    sample_order <- rownames(ord$vectors)
+  }
+
+  # Variance explained
+  eig_pos       <- pcoa_res$eig[pcoa_res$eig > 0]
+  Axis1.percent <- pcoa_res$eig[1] / sum(eig_pos) * 100
+  Axis2.percent <- pcoa_res$eig[2] / sum(eig_pos) * 100
+  pts           <- pcoa_res$points
+
+  # Plot data frame
+  pcoa_df <- data.frame(
+    X  = pts[sample_order, 1],
+    Y  = pts[sample_order, 2],
+    hf = meta[sample_order, "hf"]
+  )
+  healthyinds <- which(pcoa_df$hf == 0)
+  HFinds      <- which(pcoa_df$hf == 1)
+
+  centroids <- data.frame(
+    X  = tapply(pcoa_df$X, pcoa_df$hf, median),
+    Y  = tapply(pcoa_df$Y, pcoa_df$hf, median),
+    hf = c(0, 1)
+  )
+
+  # PERMANOVA
+  sel_idx     <- c(healthyinds, HFinds)
+  sel_meta    <- meta[sample_order[sel_idx], ]
+  dist_sub    <- as.dist(distmat[sel_idx, sel_idx])
+  formula_rhs <- paste(paste0("sel_meta$", c("hf", covs_present)), collapse = " + ")
+  set.seed(42)
+  perm <- adonis2(as.formula(paste("dist_sub ~", formula_rhs)), permutations = 999)
+  hf_p <- perm[["Pr(>F)"]][1]
+
+  # Beta-dispersion
+  pdisp       <- betadisper(dist_sub, sel_meta$hf)
+  pdisp_tukey <- TukeyHSD(pdisp)
+  pdisp_p     <- format(round(pdisp_tukey$group[4], 5), nsmall = 5)
+
+  # Plot
+  gp <- ggplot(pcoa_df, aes(x = X, y = Y)) +
+    geom_point(aes(fill = factor(hf), color = factor(hf)),
+               width = 0.3, size = 3, alpha = 0.7, pch = 21, color = "black") +
+    scale_color_discrete(direction = -1) +
+    scale_fill_discrete(direction = -1) +
+    xlab(paste0("PCOA1 - ", round(Axis1.percent, 2), "%")) +
+    ylab(paste0("PCOA2 - ", round(Axis2.percent, 2), "%")) +
+    theme_bw() +
+    theme(
+      axis.title.x    = element_text(face = "bold", size = 15),
+      axis.title.y    = element_text(face = "bold", size = 15),
+      axis.text       = element_text(face = "bold", size = 10),
+      legend.title    = element_text(face = "bold", size = 10),
+      legend.text     = element_text(face = "bold", size = 10),
+      legend.key.size = unit(1, "lines")
+    ) +
+    stat_ellipse(data = pcoa_df[healthyinds, ], aes(x = X, y = Y),
+                 level = 0.9, show.legend = FALSE) +
+    stat_ellipse(data = pcoa_df[HFinds, ], aes(x = X, y = Y),
+                 level = 0.9, show.legend = FALSE) +
+    geom_point(data = centroids, aes(fill = factor(hf), color = factor(hf)),
+               size = 4, alpha = 0.9, pch = 23, color = "black",
+               show.legend = FALSE) +
+    labs(fill = "HF") +
+    ggtitle(switch(distname,
+                   "bray-curtis"       = "Bray-Curtis (Bracken)",
+                   "UniFrac"           = "Unweighted UniFrac (Bracken)",
+                   "Weighted UniFrac"  = "Weighted UniFrac (Bracken)")) +
+    annotation_custom(grobTree(textGrob(paste0("perm_p = ", hf_p),
+                                        x = 0.05, y = 0.10, hjust = 0))) +
+    annotation_custom(grobTree(textGrob(paste0("disp_p = ", pdisp_p),
+                                        x = 0.05, y = 0.05, hjust = 0))) +
+    theme(aspect.ratio = 1, panel.grid = element_blank())
+
+  plot_list[[plotid]] <- gp
+  print(gp)
+}
+
+# save PDFs
+dist_labels <- c("bc", "unifrac", "wunifrac")
+
+for (plotid in seq_along(distlist)) {
+  pdf(file = paste0("pcoa_bracken_", dist_labels[plotid], "_", today_date, ".pdf"),
+      width = 4, height = 4)
+  print(plot_list[[plotid]])
+  dev.off()
+}
+
+#  Pathway beta diversity â€” HF vs Healthy (Bray-Curtis)
+# Bray-Curtis PCoA on HUMAnN pathway relative abundances.
+pathways <- as.matrix(meta[, 810:1115])
+pathways[is.na(pathways)] <- 0
+
+has_path <- rowSums(pathways) > 0
+if (any(!has_path))
+  cat("Samples with no pathway data (excluded):",
+      paste(rownames(pathways)[!has_path], collapse = ", "), "\n")
+pathways  <- pathways[has_path, ]
+meta_path <- meta[has_path, ]
+cat("Samples in pathway analysis:", nrow(pathways),
+    "| Pathways:", ncol(pathways), "\n")
+
+# Bray-Curtis distance and PCoA
+curdist_path <- vegdist(pathways, method = "bray")
+distmat_path <- as.matrix(curdist_path)
+pcoa_path    <- ape::pcoa(distmat_path)
+
+Axis1.percent <- pcoa_path$values$Relative_eig[[1]] * 100
+Axis2.percent <- pcoa_path$values$Relative_eig[[2]] * 100
+
+pcoa_path_df <- data.frame(
+  X  = pcoa_path$vectors[, 1],
+  Y  = pcoa_path$vectors[, 2],
+  hf = meta_path$hf
+)
+
+healthyinds <- which(pcoa_path_df$hf == 0)
+HFinds      <- which(pcoa_path_df$hf == 1)
+
+centroids_path <- data.frame(
+  X  = tapply(pcoa_path_df$X, pcoa_path_df$hf, median),
+  Y  = tapply(pcoa_path_df$Y, pcoa_path_df$hf, median),
+  hf = c(0, 1)
+)
+
+# PERMANOVA
+covs_path     <- covariates[covariates %in% colnames(meta_path)]
+sel_idx_path  <- c(healthyinds, HFinds)
+sel_meta_path <- meta_path[sel_idx_path, ]
+dist_sub_path <- as.dist(distmat_path[sel_idx_path, sel_idx_path])
+formula_path  <- as.formula(paste(
+  "dist_sub_path ~",
+  paste(paste0("sel_meta_path$", c("hf", covs_path)), collapse = " + ")
+))
+set.seed(42)
+perm_path <- adonis2(formula_path, permutations = 999)
+hf_p_path <- perm_path[["Pr(>F)"]][1]
+
+# Beta-dispersion
+pdisp_path       <- betadisper(dist_sub_path, sel_meta_path$hf)
+pdisp_path_tukey <- TukeyHSD(pdisp_path)
+pdisp_path_p     <- format(round(pdisp_path_tukey$group[4], 5), nsmall = 5)
+
+gp_path <- ggplot(pcoa_path_df, aes(x = X, y = Y)) +
+  geom_point(aes(fill = factor(hf), color = factor(hf)),
+             width = 0.3, size = 3, alpha = 0.7, pch = 21, color = "black") +
+  scale_color_discrete(direction = -1) +
+  scale_fill_discrete(direction = -1) +
+  xlab(paste0("PCOA1 - ", round(Axis1.percent, 2), "%")) +
+  ylab(paste0("PCOA2 - ", round(Axis2.percent, 2), "%")) +
+  theme_bw() +
+  theme(
+    axis.title.x    = element_text(face = "bold", size = 15),
+    axis.title.y    = element_text(face = "bold", size = 15),
+    axis.text       = element_text(face = "bold", size = 10),
+    legend.title    = element_text(face = "bold", size = 10),
+    legend.text     = element_text(face = "bold", size = 10),
+    legend.key.size = unit(1, "lines")
+  ) +
+  stat_ellipse(data = pcoa_path_df[healthyinds, ], aes(x = X, y = Y),
+               level = 0.9, show.legend = FALSE) +
+  stat_ellipse(data = pcoa_path_df[HFinds, ], aes(x = X, y = Y),
+               level = 0.9, show.legend = FALSE) +
+  geom_point(data = centroids_path, aes(fill = factor(hf), color = factor(hf)),
+             size = 4, alpha = 0.9, pch = 23, color = "black",
+             show.legend = FALSE) +
+  labs(fill = "HF") +
+  ggtitle("Bray-Curtis (Pathways)") +
+  annotation_custom(grobTree(textGrob(paste0("perm_p = ", hf_p_path),
+                                      x = 0.05, y = 0.10, hjust = 0))) +
+  annotation_custom(grobTree(textGrob(paste0("disp_p = ", pdisp_path_p),
+                                      x = 0.05, y = 0.05, hjust = 0))) +
+  theme(aspect.ratio = 1, panel.grid = element_blank())
+
+gp_path
+
+pdf(file = paste0("pcoa_bracken_humann_bc_", today_date, ".pdf"),
+    width = 4, height = 4)
+print(gp_path)
+dev.off()
+
+#### GSEA on pathway data ####
+# Load data
+today_date <- format(Sys.Date(), "%y%m%d")
+
+# Per-pathway LMM results with MetaCyc hierarchy (metacyc_l3 column used for GSEA).
+lmm_results <- as.data.frame(read_xlsx("humann_allvisits_diet_BHFDR_metacyc_pathway_230226.xlsx"))
+
+cat("Pathways in LMM results:", nrow(lmm_results), "\n")
+cat("Columns:", paste(colnames(lmm_results), collapse = ", "), "\n")
+
+stopifnot(all(c("Model", "Slope_hf", "p_hf", "FDR_hf", "metacyc_l3") %in%
+                colnames(lmm_results)))
+
+# Compute sorting metric
+
+# The sorting metric follows the original MATLAB GSEA.m (line 12):
+#`smetric = log10(p_hf) * sign(Slope_hf)`
+
+#Pathways enriched in HF have positive smetric; pathways enriched in healthy have
+#negative smetric.
+
+lmm_results$smetric <- log10(lmm_results$p_hf) * sign(lmm_results$Slope_hf)
+
+# GSEA
+## Enrichment score function
+# Direct R translation of `calc_ES.m`:
+calc_ES <- function(geneidlist, sorted_smetric) {
+  temp_sign            <- rep(-1, length(sorted_smetric))
+  temp_sign[geneidlist] <- 1
+  rES <- cumsum(sorted_smetric * temp_sign)
+  rES[which.max(abs(rES))]
+}
+
+## Run GSEA â€” both enrichment directions, MetaCyc level 3
+# Parameters match the original pipeline:
+set.seed(42)
+iterations          <- 10000
+genecount_threshold <- 1   # minimum pathways per group (filtering step in GSEA.m)
+
+for (modes in c(1, 2)) {
+
+    cur_smetric <- lmm_results$smetric
+
+    # modes 1 = HF-enriched (positive smetric); modes 2 = healthy-enriched (negate)
+    if (modes == 2) cur_smetric <- -cur_smetric
+
+    sorted_idx  <- order(cur_smetric)
+    sorted_T    <- lmm_results[sorted_idx, ]
+    sorted_smet <- cur_smetric[sorted_idx]
+
+    leveldata <- sorted_T$metacyc_l3
+    pathways  <- unique(leveldata)
+
+    # Compute ES for each pathway group
+    ES         <- numeric(length(pathways))
+    genecount  <- integer(length(pathways))
+    for (i in seq_along(pathways)) {
+      curgeneidlist <- which(leveldata == pathways[i])
+      ES[i]        <- calc_ES(curgeneidlist, sorted_smet)
+      genecount[i] <- length(curgeneidlist)
+    }
+
+    # Apply genecount threshold (matching MATLAB)
+    keep      <- genecount >= genecount_threshold
+    pathways  <- pathways[keep]
+    ES        <- ES[keep]
+    genecount <- genecount[keep]
+
+    # Permutation test â€” matching MATLAB sign flip (ES = -ES before normalisation)
+    ES           <- -ES
+    uniquecounts <- sort(unique(genecount), decreasing = TRUE)
+    ES_iters     <- matrix(0, nrow = length(uniquecounts), ncol = iterations)
+
+    for (i in seq_along(uniquecounts)) {
+      curcount <- uniquecounts[i]
+      if (curcount > 0) {
+        for (j in seq_len(iterations)) {
+          curset          <- sample(length(sorted_smet), curcount)
+          ES_iters[i, j] <- -calc_ES(curset, sorted_smet)
+        }
+      }
+    }
+
+    # Normalise null distributions
+    u_null <- rowMeans(ES_iters)
+    s_null <- apply(ES_iters, 1, sd)
+    ES_iters_norm <- (ES_iters - u_null) / s_null
+
+    # Normalise observed ES
+    ES_norm <- numeric(length(ES))
+    for (i in seq_along(ES)) {
+      permid      <- which(uniquecounts == genecount[i])
+      ES_norm[i]  <- (ES[i] - u_null[permid]) / s_null[permid]
+    }
+
+    # p-values: fraction of null NES >= observed NES
+    p_value <- numeric(length(ES_norm))
+    for (i in seq_along(ES_norm)) {
+      permid      <- which(uniquecounts == genecount[i])
+      p_value[i]  <- mean(ES_iters_norm[permid, ] >= ES_norm[i])
+    }
+
+    # BH FDR (replaces MATLAB mafdr)
+    FDR <- p.adjust(p_value, method = "BH")
+
+    outT <- data.frame(pathways, p_value, FDR, pathway_count = genecount)
+    outT <- outT[order(outT$p_value), ]
+
+    if (modes == 1) gsea_hfenrich  <- outT
+    else            gsea_healthyenrich <- outT
+}
+
+# GSEA plot â€” MetaCyc level 3 (matching Figure3_humann.R)
+p_threshold           <- 0.05
+FDR_threshold         <- 0.25
+pathwaycount_threshold <- 3
+
+GSEAplotdata1 <- gsea_healthyenrich[gsea_healthyenrich$p_value       <= p_threshold &
+                                     gsea_healthyenrich$FDR            <= FDR_threshold &
+                                     gsea_healthyenrich$pathway_count  >= pathwaycount_threshold, ]
+GSEAplotdata2 <- gsea_hfenrich[gsea_hfenrich$p_value      <= p_threshold &
+                                 gsea_hfenrich$FDR          <= FDR_threshold &
+                                 gsea_hfenrich$pathway_count >= pathwaycount_threshold, ]
+
+GSEAplotdata <- rbind(GSEAplotdata1, GSEAplotdata2)
+cat("Significant pathway groups:", nrow(GSEAplotdata), "\n")
+
+pathwaydata <- lmm_results[lmm_results$metacyc_l3 %in% GSEAplotdata$pathways, ]
+
+colors <- c("#FC97FC", "#FD61BB", "#A3A500", "#F8766D", "#619CFF", "#E76BF3", "#00C094")
+
+gp1 <- ggplot(pathwaydata, aes(x = metacyc_l3, y = Slope_hf, fill = metacyc_l3)) +
+  geom_violin(trim = TRUE, alpha = 0.4) +
+  scale_x_discrete(limits = GSEAplotdata$pathways) +
+  scale_fill_manual(values  = colors) +
+  scale_color_manual(values = colors) +
+  geom_jitter(aes(fill  = metacyc_l3,
+                  color = metacyc_l3,
+                  size  = -0.5 * log10(FDR_hf)),
+              width = 0.3, alpha = 0.9, pch = 21, color = "black") +
+  theme_classic() +
+  theme(
+    axis.text       = element_text(size = 10),
+    axis.text.x     = element_text(size = 10, angle = 90, vjust = 1),
+    axis.title      = element_text(size = 10, face = "bold"),
+    legend.text     = element_text(size = 10),
+    legend.title    = element_text(size = 10, face = "bold"),
+    legend.position = "none",
+    aspect.ratio    = 1
+  ) +
+  geom_boxplot(width = 0.2, position = position_dodge(0.9), outlier.shape = NA) +
+  guides(size = guide_legend(title = "p_adj")) +
+  labs(y = "Slope (HF)", x = "")
+
+# save pdf
+pdf(file = paste0("plot_GSEA_L3_", today_date, ".pdf"), width = 6, height = 6)
+print(gp1)
+dev.off()
+```
+
+
+# HF vs healthy cytokine comparisons
+```{r}
+# cytokines
+mix = c()
+for (i in 185:260){   # iterating through cytokines
+  fit1 = lmer(final_hf_healthy_data[,i] ~ age + sex + race + bmi + 
+                hf + (1|participant_id), data = final_hf_healthy_data)
+  s = summary(fit1)
+  row = c(s$coefficients[,1], s$coefficients[,5])
+  mix = rbind(mix, row)
+}
+mix = as.data.frame(mix)
+colnames(mix) = c("Intercept coefficient", "Age coef", 
+                  "Sex coef", "Race2 coef", "Race3 coef", "Race4 coef", 
+                  "Race5 coef", "Race6 coef", "BMI coef", "hf_coef", 
+                  "Intercept p-value", "Age p-value", "Sex p-value", 
+                  "Race2 p", "Race3 p", "Race4 p", "Race5 p", "Race6 p",
+                  "BMI p-value", "hf_pVal")
+rownames(mix) = colnames(final_hf_healthy_data)[185:260]
+fdr = p.adjust(mix[,20], method = "fdr")
+mix = cbind(mix, fdr)
+mix = mix[order(mix$hf_pVal), ]
+# write table
+write.xlsx(as.data.frame(mix), 
+           file = "/Desktop/hf_healthy_cytokines_2026_03_24.xlsx", 
+           append = TRUE, rowNames = TRUE, sheetName = "cytokines")
+```
+
+
+# Cytokine vs gut microbiome correlations 
+```{r}
+# cytokines 185:260
+# all pathways 810:1115
+
+# HF only, all pathways and cytokines
+dataHF = final_hf_healthy_data[50:136,c(185:260,810:1115)] # cytokines + pathways
+# calculate correlations
+corHF = rcorr(as.matrix(dataHF), type = "spearman")
+corHF_coef = round(as.data.frame(corHF$r),2)
+# function to flatten the correlation matrix
+flattenCorrMatrix <- function(cormat, pmat) {
+  ut <- upper.tri(cormat)
+  data.frame(
+    row = rownames(cormat)[row(cormat)[ut]],
+    column = rownames(cormat)[col(cormat)[ut]],
+    cor  =(cormat)[ut],
+    p = pmat[ut]
+    )
+}
+# flatten the matrix
+corHF_flat = flattenCorrMatrix(corHF$r, corHF$P)
+# write table
+write.table(corHF_flat, file = "/Desktop/hf_cytokine_pathway_correlations_2026_03_24.txt", append = TRUE, sep = "\t")
+
+# healthy, all pathways and cytokines
+dataHLT = final_hf_healthy_data[1:49,c(185:260,810:1115)] # cytokines + pathways 
+corHLT = rcorr(as.matrix(dataHLT), type = "spearman") # calculate correlations
+corHLT_coef = round(as.data.frame(corHLT$r),2)
+corHLT_flat = flattenCorrMatrix(corHLT$r, corHLT$P) # flatten the matrix
+# write table
+write.table(corHLT_flat, file = "/Desktop/healthy_cytokine_pathway_correlations_2026_03_24.txt", append = TRUE, sep = "\t")
+```
+
+
+# Heatmap of cytokine-pathway correlations for HF and healthy 
+```{r}
+#### Find 100 most abundant pathways, by median ### 
+top_path = final_hf_healthy_data[, names(sort(sapply(final_hf_healthy_data[, c(810:1115)], median, na.rm = TRUE), decreasing = TRUE)[1:100])]
+
+# Subset the dataframe with the top columns
+# Then combine it with cytokines
+gmb_data = cbind(final_hf_healthy_data[,c(185:260)], top_path)
+colnames(gmb_data) # 1:76 cytokines, 77:176 pathways
+
+#### HF ####
+data1 = gmb_data[50:135, ]
+
+# make a correlation matrix
+cor1 = rcorr(as.matrix(data1), type = "spearman") # calculate correlations
+table = cor1$r[77:dim(cor1$r)[1], 1:76] # create a table of correlations
+# convert to long
+p_df = reshape2::melt(table)
+p_df$taxa = rep(rownames(table), ncol(table))  
+colnames(p_df)[2] <- "cytokine"
+
+# heatmap.2
+my_palette = colorRampPalette(c("darkred", "white", "darkblue"))(98)
+col_breaks = c(seq(-0.6,-0.04,length=48), seq(-0.02,0.02,length=3), seq(0.04,0.6,length=48))
+
+# install necessary package to visualize
+install.packages("gplots")
+library(gplots)
+
+# visualize - run both chunks together 
+par(mar=c(1,1,1,1)+0.1) 
+hf_heatmap = heatmap.2(as.matrix(table), density.info="none",  trace="none",
+          col=my_palette, breaks=col_breaks,  dendrogram="both", 
+          cexCol=0.7, srtCol = 90, srtRow = 0, cexRow = 0.5,
+          adjCol = c(1,0),
+          offsetRow = -1,
+          offsetCol = 0.2,
+          margins=c(8,12),
+          key.title = "Correlation coefficient", keysize = 1.4, 
+          main = "Correlations between microbial pathways and cytokines in HF")
+hf_heatmap$rowInd # order of rows/pathways in HF
+hf_heatmap$colInd # order of columns/cytokines in HF
+
+table = table[rev(hf_heatmap$rowInd), hf_heatmap$colInd]
+
+# save the table in the same order as the heatmap
+write.xlsx(as.data.frame(table[rev(hf_heatmap$rowInd), hf_heatmap$colInd]), 
+           file = "/Desktop/top100_path_cytokine_correlations_2026_03_24.xlsx", 
+           append = TRUE, rowNames = TRUE, sheetName = "HF")
+
+#### Healthy ####
+# with the same clustering of pathways and columns as in HF
+data2 = gmb_data[1:49, ] # only healthy
+
+# calculate correlations
+cor2 = rcorr(as.matrix(data2), type = "spearman")
+# visualize with a heatmap
+table2 = cor2$r[77:dim(cor2$r)[1], 1:76]
+p_df2 = reshape2::melt(table2) # convert to long
+p_df2$taxa = rep(rownames(table2), ncol(table2))  
+colnames(p_df2)[2] <- "cytokine"
+
+# reorder the table to match HF
+# in order for this to be followed, need to reverse the rows, but keep columns as they are
+table2 = table2[rev(hf_heatmap$rowInd), hf_heatmap$colInd]
+# write excel
+write.xlsx(as.data.frame(table2), 
+           file = "/Desktop/top100_path_cytokine_correlations_2026_03_24.xlsx", 
+           append = TRUE, rowNames = TRUE, sheetName = "Healthy")
+
+# visualize - run both chunks together 
+par(mar=c(1,1,1,1)+0.1) 
+heatmap.2(as.matrix(table2), density.info="none",  trace="none", 
+          col=my_palette, breaks=col_breaks,  dendrogram="none",
+          cexCol=0.7, srtCol = 90, srtRow = 0, cexRow = 0.6,
+          offsetRow = -0.95, offsetCol = -0.5, margins=c(8,12),
+          Rowv = FALSE,
+          Colv = FALSE,
+          key.title = "Correlation coefficient", keysize = 1.4, 
+          main = "Correlations between microbial pathways and cytokines in healthy") 
+```
+
+
+
+# HF vs healthy classification
+```{r}
+# load packages
+#install.packages("caret")
+library(caret)
+#install.packages("pROC")
+library(pROC)
+
+# Clinical labs to include into the model: c(91:115,117:132,134:137)
+# Cytokines: c(185:260)
+# Pathways: c(810:1115)
+# Taxa: c(261:809)
+
+hf_healthy_multiomic_w <- final_hf_healthy_data
+
+  # sex,race to numeric
+  hf_healthy_multiomic_w$sex <- as.numeric(hf_healthy_multiomic_w$sex)
+  hf_healthy_multiomic_w$race <- as.numeric(hf_healthy_multiomic_w$race)
+
+  # Transform NYHA into two classes, healthy and HF
+  hf_healthy_multiomic_w$nyha[is.na(hf_healthy_multiomic_w$nyha)] = "H"
+  hf_healthy_multiomic_w$nyha_tf <- gsub('1|2|3|4', 'HF', hf_healthy_multiomic_w$nyha)
+
+  # Glmnet models without demographics
+  # Minus samples for missing one of omics
+  # Split dataset
+    set.seed(7)
+    validationIndex <- createDataPartition(hf_healthy_multiomic_w$nyha_tf, p=0.80, list=FALSE) 
+    test_y <- as.numeric(factor(hf_healthy_multiomic_w[c(-validationIndex, -35, -105), 2413]))-1  # remove those missing cytokines and labs
+    
+  # Model training    
+    trainControl <- trainControl(method="repeatedcv", number=10, repeats=10)
+    preproc.md <- c("center", "scale")
+    metric <- "Accuracy"
+    
+  # Lab only
+    set.seed(7)
+    dataset <- hf_healthy_multiomic_w[validationIndex, c(91:115, 117:132, 134:137, 2413)]
+    dataset <- dataset[-1, ] 
+    dataset <- dataset[, colSums(is.na(dataset))==0]
+    fit.lab <- train(nyha_tf~., data=dataset, method="glmnet", metric=metric, preProc=preproc.md, trControl=trainControl)
+    
+    test_ds <- hf_healthy_multiomic_w[c(-validationIndex, -35, -105), c(91:115, 117:132, 134:137)]  # Minus those missing cytokines and labs
+    test_ds <- test_ds[, colSums(is.na(test_ds))==0]
+    predicted_df <- predict.train(fit.lab, newdata = test_ds, type = "prob")
+    predicted_lab <- 1-(predicted_df$H/(predicted_df$H + predicted_df$HF))
+    
+    # Cytokines
+    set.seed(7)
+    dataset <- hf_healthy_multiomic_w[validationIndex, c(185:260, 2413)]
+    dataset <- dataset[-1, ] 
+    fit.cyto <- train(nyha_tf~., data=dataset, method="glmnet", metric=metric, preProc=preproc.md, trControl=trainControl)
+    
+    test_ds <- hf_healthy_multiomic_w[c(-validationIndex, -35, -105), c(185:260)]
+    predicted_df <- predict.train(fit.cyto, newdata = test_ds, type = "prob")
+    predicted_cyto <- 1-(predicted_df$H/(predicted_df$H + predicted_df$HF))
+    
+    # Pathways
+    set.seed(7)
+    dataset <- hf_healthy_multiomic_w[validationIndex, c(810:1115, 2413)]
+    dataset <- dataset[c(-14, -24, -33), ]
+    fit.path <- train(nyha_tf~., data=dataset, method="glmnet", metric=metric, preProc=preproc.md, trControl=trainControl)
+    
+    test_ds <- hf_healthy_multiomic_w[c(-validationIndex, -35, -105), c(810:1115)]
+    predicted_df <- predict.train(fit.path, newdata = test_ds, type = "prob")
+    predicted_path <- 1-(predicted_df$H/(predicted_df$H + predicted_df$HF))
+    
+    # Taxa
+    set.seed(7)
+    dataset <- hf_healthy_multiomic_w[validationIndex, c(261:809, 2413)]
+    dataset <- dataset[c(-14, -24, -33), ]
+    fit.taxa <- train(nyha_tf~., data=dataset, method="glmnet", metric=metric, preProc=preproc.md, trControl=trainControl)
+    
+    test_ds <- hf_healthy_multiomic_w[c(-validationIndex, -35, -105), 261:809]
+    predicted_df <- predict.train(fit.taxa, newdata = test_ds, type = "prob")
+    predicted_taxa <- 1-(predicted_df$H/(predicted_df$H + predicted_df$HF))
+    
+    # AUC curves
+    test_y_path_taxa <- as.numeric(factor(hf_healthy_multiomic_w[c(-validationIndex, -29, -35, -105), 2413]))-1
+
+    rocobj_lab <- roc(test_y, predicted_lab)
+    auc_lab <- round(auc(test_y, predicted_lab),4)
+    print(paste("AUC for the lab is:", auc_lab))
+    
+    rocobj_cyto <- roc(test_y, predicted_cyto) 
+    auc_cyto <- round(auc(test_y, predicted_cyto),4)
+    print(paste("AUC for the cytokine is:", auc_cyto))
+    
+    rocobj_path <- roc(test_y_path_taxa, predicted_path)
+    auc_path <- round(auc(test_y_path_taxa, predicted_path),4)
+    print(paste("AUC for the microbial pathways is:", auc_path))
+
+    rocobj_taxa <- roc(test_y_path_taxa, predicted_taxa)
+    auc_taxa <- round(auc(test_y_path_taxa, predicted_taxa),4)
+    print(paste("AUC for the microbial taxa is:", auc_taxa))
+
+    ggroc(list(Labs = rocobj_lab, Cytokines = rocobj_cyto, Microbial_Pathways=rocobj_path, Microbial_Taxa=rocobj_taxa)) + theme_bw() + 
+    geom_line(size=1) + 
+    scale_color_manual(
+    name = "Variable Types",
+    values = c(
+      Labs = "#ca0020",
+      Cytokines = "#f4a582",
+      Microbial_Pathways = "#92c5de",
+      Microbial_Taxa = "#0571b0"
+    ),
+    labels = c(
+      paste0("Labs (AUC=", auc_lab, ")"),
+      paste0("Cytokines (AUC=", auc_cyto, ")"),
+      paste0("Microbial_Pathways (AUC=", auc_path, ")"),
+      paste0("Microbial_Taxa (AUC=", auc_taxa, ")")
+    )
+  )
+    
+# Fine-tuning a model with all variables together #
+set.seed(7)
+    dataset <- hf_healthy_multiomic_w[validationIndex, c(91:115, 117:132, 134:137, 185:260, 810:1115, 261:809,2413)]
+    dataset <- dataset[c(-1, -14, -24, -33, -41, -70), ] 
+    dataset <- dataset[, colSums(is.na(dataset))==0]
+    fit.all <- train(nyha_tf~., data=dataset, method="glmnet", metric=metric, preProc=preproc.md, trControl=trainControl)
+    
+    #Train and Tune the GLMNET model
+    grid <- expand.grid(alpha = 0:1, lambda = seq(0.0001, 10, length = 200))
+    glmnet.tune <- train(nyha_tf~., data=dataset, method = "glmnet",  
+                  tuneGrid=grid,                   
+                  metric=metric, preProc=preproc.md, trControl=trainControl)
+    glmnet.tune$bestTune
+    glmnet.tune$results[rownames(glmnet.tune$bestTune), ]
+    
+    # Validateset
+    test_ds <- hf_healthy_multiomic_w[c(-validationIndex, -29, -35, -105), c(91:115, 117:132, 134:137, 185:260, 810:1115, 261:809,2413)]
+    
+    test_ds <- test_ds[, colSums(is.na(test_ds))==0]
+    predicted_df <- predict.train(glmnet.tune, newdata = test_ds, type = "prob")
+    predicted_tuned <- 1-(predicted_df$H/(predicted_df$H + predicted_df$HF))
+    
+    rocobj_all <- roc(test_y_path_taxa, predicted_tuned) 
+    auc <- round(auc(test_y_path_taxa, predicted_tuned),4)
+    print(paste("AUC for all Five omics is:", auc))
+ 
+    ggroc(list(Labs = rocobj_lab, Cytokines = rocobj_cyto, Microbial_Pathways=rocobj_path, Microbial_Taxa=rocobj_taxa, All_five=rocobj_all)) + theme_bw() + geom_line(size=1, alpha=0.8) +
+      scale_color_manual(
+    name = "Variable Types",
+    values = c(
+      Labs = "#ca0020",
+      Cytokines = "#f4a582",
+      Microbial_Pathways = "#92c5de",
+      Microbial_Taxa = "#0571b0",
+      All_five = "#000000"
+    ),
+    labels = c(
+      paste0("Labs (AUC=", auc_lab, ")"),
+      paste0("Cytokines (AUC=", auc_cyto, ")"),
+      paste0("Microbial_Pathways (AUC=", auc_path, ")"),
+      paste0("Microbial_Taxa (AUC=", auc_taxa, ")"),
+      paste0("All_five (AUC=", auc,")")
+    ))
+    
+# Feature importance # 
+# Individually based on the cross-validation glmnet (without parameter tuning)
+  sparse_b <- coef(fit.lab$finalModel, fit.lab$bestTune$lambda)
+  ft_b <- as.matrix(sparse_b)
+  names(ft_b) <- rownames(sparse_b)
+  print(ft_b[order(abs(ft_b), decreasing = TRUE)][1:10])
+  
+  sparse_b <- coef(fit.cyto$finalModel, fit.cyto$bestTune$lambda)
+  ft_b <- as.matrix(sparse_b)
+  names(ft_b) <- rownames(sparse_b)
+  print(ft_b[order(abs(ft_b), decreasing = TRUE)][1:10])
+  
+  sparse_b <- coef(fit.path$finalModel, fit.path$bestTune$lambda)
+  ft_b <- as.matrix(sparse_b)
+  names(ft_b) <- rownames(sparse_b)
+  print(ft_b[order(abs(ft_b), decreasing = TRUE)][1:10])
+  
+  sparse_b <- coef(fit.taxa$finalModel, fit.taxa$bestTune$lambda)
+  ft_b <- as.matrix(sparse_b)
+  names(ft_b) <- rownames(sparse_b)
+  print(ft_b[order(abs(ft_b), decreasing = TRUE)][1:10])
+
+
+# All 4 combined and after parameter tuning, 'Positive' Class : H    
+   sparse_b <- coef(glmnet.tune$finalModel, glmnet.tune$bestTune$lambda)
+   ft_df <- as.data.frame(as.matrix(sparse_b))
+   ft_df$omics_type <- c("NA", rep("Labs", 45), rep("Cytokines", 76), rep("Microbial_Pathways", 306), rep("Microbial_Taxa", 549))
+ 
+   top_df <- ft_df[order(abs(ft_df[,1]), decreasing = TRUE)[1:50], ][-1, ]
+   top_df <- top_df[order(top_df[,1], decreasing = TRUE), ]
+   top_df$names <- rownames(top_df)
+   top_df$names <- factor(top_df$names, levels=top_df$names)
+   ggplot(data=top_df, aes(x=names, y=top_df[,1], fill=omics_type)) + geom_bar(stat="identity") + 
+     coord_flip() + theme_bw()+labs(x="", y="") + scale_fill_manual(values=c("#f4a582", "#ca0020", "#92c5de", "#0571b0"))    
+```
+
+
+# HF severity and GMB
+```{r}
+# Prepare the data first 
+# First filter HF patients only
+hf_data_limGmb = final_hf_healthy_limGmb %>% filter(hf==1)
+
+# HF severity metrics to be analyzed: outcome_any, nyha, nyhaBinary, KCCQ oss, css and tss, lvef, lv_dilation, ee, rv_size, rv_function, rvsp, rap_echo, log2nt
+# Need to create raceBinary (white/caucasian vs not), nyhaBinary (I-II vs III-IV), log2ntprobnp
+hf_data_limGmb = hf_data_limGmb %>%
+  mutate(
+    raceBinary = ifelse(race == 1, 0, 1),
+    nyhaBinary = ifelse(nyha < 3, 0, 1),
+    log2nt = log2(ntpbnp)
+  )
+# HF severity metrics to be analyzed --> colnames(hf_data_limGmb)[c(149, 13, 1664, 147:148, 143, 14:15, 18:20, 23:24, 1665)]
+
+#### Analyze ####
+# The outside loop iterates through HF severity metrics (dependent variable)
+# The inside loop iterates through GMB features (independent variable)
+# The inside loop shown here is for GMB families, with indices listed below
+# lim fam 261:277
+# lim gen 278:303
+# lim species 304:339
+# lim path 340:370
+# alpha diversity 371:374
+# targeted metabolites 375:379
+
+for (j in c(149, 13, 1664, 147:148, 143, 14:15, 18:20, 23:24, 1665)){ # HF severity metrics
+  mix = c()
+  for (i in c(261:277)){   # GMB families
+    fit1 = lmer(hf_data_limGmb[,i] ~ age + sex + raceBinary + bmi + fiber + 
+                sweet_proc_carbs + salty_proc_carbs + meat + fish + cheese + 
+                hf_data_limGmb[,j] + (1|participant_id), data = hf_data_limGmb)
+    s = summary(fit1)
+    row = c(s$coefficients[,1], s$coefficients[,5])
+    mix = rbind(mix, row)
+  }
+  mix = as.data.frame(mix)
+  colnames(mix) = c("Intercept coefficient", "Age coef", 
+                  "Sex coef", "RaceNW coef", "BMI coef", "fiber_coef",
+                  "sweet_proc_carb_coef", "salty_proc_carb_coef", 
+                  "meat_coef", "fish_coef", "cheese_coef", 
+                  paste0(colnames(hf_data_limGmb)[j],  "_coef"), 
+                  "Intercept p-value", "Age p-value", "Sex p-value", 
+                  "RaceNW p", "BMI p-value", "fiber_p", "sweet_proc_carb_p",
+                  "salty_proc_carb_p", "meat_p", "fish_p", "cheese_p",
+                  "hf_severity_metric_p_value")
+  rownames(mix) = colnames(hf_data_limGmb)[c(261:277)]
+  fdr = p.adjust(mix[,24], method = "fdr")
+  mix = cbind(mix, fdr)
+  #mix = mix %>% arrange(hf_severity_metric_p_value) # reorder by HF_severity p-value
+  # write table
+  write.xlsx(as.data.frame(mix), 
+           file = "/Desktop/hf_severity_microbiome_features_2026_03_07.xlsx", 
+           append = TRUE, sheetName = colnames(hf_data_limGmb)[j])
+}
+```
+
+
+# HF medications and GMB
+```{r}
+# Digoxin, MRA binary, diuretics analyzed separately
+# Different GMB taxa, pathways, metabolites analyzed separately
+mix = c()
+for (i in 261:277){  
+  fit1 = lmer(hf_data_limGmb[,i] ~ age + sex + raceBinary + bmi + fiber + 
+                sweet_proc_carbs + salty_proc_carbs + meat + fish + cheese + 
+                nyha + digoxin + (1|participant_id), data = hf_data_limGmb)
+  s = summary(fit1)
+  row = c(s$coefficients[,1], s$coefficients[,5])
+  mix = rbind(mix, row)
+}
+mix = as.data.frame(mix)
+colnames(mix) = c("Intercept coefficient", "Age coef", 
+                  "Sex coef", "RaceNW coef", "BMI coef", "fiber_coef",
+                  "sweet_proc_carb_coef", "salty_proc_carb_coef", 
+                  "meat_coef", "fish_coef", "cheese_coef", "nyha_coef", "digoxin_coef", 
+                  "Intercept p-value", "Age p-value", "Sex p-value", 
+                  "RaceNW p", "BMI p-value", "fiber_p", "sweet_proc_carb_p",
+                  "salty_proc_carb_p", "meat_p", "fish_p", "cheese_p", "nyha_p", "digoxin_p")
+rownames(mix) = colnames(hf_data_limGmb)[261:277]
+fdr = p.adjust(mix[,26], method = "fdr")
+mix = cbind(mix, fdr)
+#mix = mix %>% arrange(digoxin_p) # reorder by drug p-value
+# write table
+write.xlsx(as.data.frame(mix), 
+           file = "/Desktop/hf_gmb_analyses_medications_2026_03_25.xlsx", 
+           append = TRUE, sheetName = "families_digoxin")
+```
+
+
+# HF severity and multi-omic features
+```{r}
+# Indices for:
+# Cytokines 185:260
+# Targeted lipids 380:1129
+# Untargeted metabolites 1130:1596
+
+for (j in c(149, 13, 1664, 147:148, 143, 14:15, 18:20, 23:24, 1665)){ # HF severity metrics
+  mix = c()
+  for (i in c(185:260)){   # Cytokine example 
+    fit1 = lmer(hf_data_limGmb[,i] ~ age + sex + raceBinary + bmi + fiber + 
+                sweet_proc_carbs + salty_proc_carbs + meat + fish + cheese + 
+                hf_data_limGmb[,j] + (1|participant_id), data = hf_data_limGmb)
+    s = summary(fit1)
+    row = c(s$coefficients[,1], s$coefficients[,5])
+    mix = rbind(mix, row)
+  }
+  mix = as.data.frame(mix)
+  colnames(mix) = c("Intercept coefficient", "Age coef", 
+                  "Sex coef", "RaceNW coef", "BMI coef", "fiber_coef",
+                  "sweet_proc_carb_coef", "salty_proc_carb_coef", 
+                  "meat_coef", "fish_coef", "cheese_coef", 
+                  paste0(colnames(hf_data_limGmb)[j],  "_coef"), 
+                  "Intercept p-value", "Age p-value", "Sex p-value", 
+                  "RaceNW p", "BMI p-value", "fiber_p", "sweet_proc_carb_p",
+                  "salty_proc_carb_p", "meat_p", "fish_p", "cheese_p",
+                  "hf_severity_metric_p_value")
+  rownames(mix) = colnames(hf_data_limGmb)[c(185:260)]
+  fdr = p.adjust(mix[,24], method = "fdr")
+  mix = cbind(mix, fdr)
+  write.xlsx(as.data.frame(mix), 
+           file = "/Desktop/hf_severity_multiomic_features_2026_03_07.xlsx", 
+           append = TRUE, sheetName = colnames(hf_data_limGmb)[j])
+}
+```
+
+
+# HF severity and bile acids
+```{r}
+#### Cleaning bile acids and creating composite values ####
+
+#### Primary bile acids: cholic_acid_3, cholic_acid, chenodeoxycholic_acid_1_2, chenodeoxycholic_acid_1, murocholic_acid ####
+
+# total cholic acid
+hf_data_limGmb$total_cholic_acid = hf_data_limGmb$cholic_acid + hf_data_limGmb$cholic_acid_3
+
+# total cdca
+hf_data_limGmb$total_cdca = hf_data_limGmb$chenodeoxycholic_acid_1 + hf_data_limGmb$chenodeoxycholic_acid_1_2
+
+# total primary BAs
+hf_data_limGmb$total_primary_BAs = hf_data_limGmb$total_cholic_acid + 
+  hf_data_limGmb$total_cdca + 
+  hf_data_limGmb$murocholic_acid
+
+#### Conjugates of primary bile acids: glycocholic_acid, glycocholic_acid_2, taurocholic_acid_1, chenodeoxycholic_acid_glycine_conjugate_1 ####
+
+# total glycocholic acid
+hf_data_limGmb$total_glycocholic_acid = hf_data_limGmb$glycocholic_acid +
+  hf_data_limGmb$glycocholic_acid_2
+
+# total primary conjugated BAs
+hf_data_limGmb$total_primary_conjugated_BAs = hf_data_limGmb$total_glycocholic_acid + hf_data_limGmb$taurocholic_acid_1 + hf_data_limGmb$chenodeoxycholic_acid_glycine_conjugate_1
+
+#### Conjugates of secondary bile acids: deoxycholic_acid_3_glucuronide_3, glycoursodeoxycholic_acid ####
+# total conjugated secondary bile acids
+hf_data_limGmb$total_secondary_conjugated_BAs = hf_data_limGmb$deoxycholic_acid_3_glucuronide_3 + hf_data_limGmb$glycoursodeoxycholic_acid
+
+
+#### Ratios ####
+# ratio of primary to secondary BAs
+hf_data_limGmb$total_prim_sec_ba_ratio = (hf_data_limGmb$total_primary_BAs + hf_data_limGmb$total_primary_conjugated_BAs) / hf_data_limGmb$total_secondary_conjugated_BAs
+
+# ratio of conjugated primary to conjugated secondary BAs
+hf_data_limGmb$conj_1c_2c_ba_ratio = hf_data_limGmb$total_primary_conjugated_BAs / hf_data_limGmb$total_secondary_conjugated_BAs
+
+# ratio of unconjugated to conjugated BAs
+hf_data_limGmb$ratio_unconj_conj_ba = hf_data_limGmb$total_primary_BAs / (hf_data_limGmb$total_primary_conjugated_BAs + hf_data_limGmb$total_secondary_conjugated_BAs)
+
+#### Find bile acid columns for analysis ####
+cols_to_find = c(
+  "cholic_acid_3", "cholic_acid", "chenodeoxycholic_acid_1_2", 
+  "chenodeoxycholic_acid_1", "murocholic_acid", "total_cholic_acid", 
+  "total_cdca", "total_primary_BAs", "glycocholic_acid", 
+  "glycocholic_acid_2", "taurocholic_acid_1", 
+  "chenodeoxycholic_acid_glycine_conjugate_1", "total_glycocholic_acid", 
+  "total_primary_conjugated_BAs", "deoxycholic_acid_3_glucuronide_3", 
+  "glycoursodeoxycholic_acid", "total_secondary_conjugated_BAs", 
+  "total_prim_sec_ba_ratio", "conj_1c_2c_ba_ratio", 
+  "ratio_unconj_conj_ba")
+
+ba_indices = which(colnames(hf_data_limGmb) %in% cols_to_find)
+# c(1311:1313, 1315:1316, 1334, 1381:1382, 1384, 1472, 1568, 1666:1674)
+
+#### Analysis with HF severity ####
+for (j in c(149, 13, 1664, 147:148, 143, 14:15, 18:20, 23:24, 1665)){ # HF severity metrics
+  mix = c()
+  for (i in ba_indices){   # GMB families
+    fit1 = lmer(hf_data_limGmb[,i] ~ age + sex + raceBinary + bmi + fiber + 
+                sweet_proc_carbs + salty_proc_carbs + meat + fish + cheese + 
+                hf_data_limGmb[,j] + (1|participant_id), data = hf_data_limGmb)
+    s = summary(fit1)
+    row = c(s$coefficients[,1], s$coefficients[,5])
+    mix = rbind(mix, row)
+  }
+  mix = as.data.frame(mix)
+  colnames(mix) = c("Intercept coefficient", "Age coef", 
+                  "Sex coef", "RaceNW coef", "BMI coef", "fiber_coef",
+                  "sweet_proc_carb_coef", "salty_proc_carb_coef", 
+                  "meat_coef", "fish_coef", "cheese_coef", 
+                  paste0(colnames(hf_data_limGmb)[j],  "_coef"), 
+                  "Intercept p-value", "Age p-value", "Sex p-value", 
+                  "RaceNW p", "BMI p-value", "fiber_p", "sweet_proc_carb_p",
+                  "salty_proc_carb_p", "meat_p", "fish_p", "cheese_p",
+                  "hf_severity_metric_p_value")
+  rownames(mix) = colnames(hf_data_limGmb)[ba_indices]
+  fdr = p.adjust(mix[,24], method = "fdr")
+  mix = cbind(mix, fdr)
+  write.xlsx(as.data.frame(mix), 
+           file = "/Desktop/hf_severity_bile_acids_2026_03_07.xlsx", 
+           append = TRUE, sheetName = colnames(hf_data_limGmb)[j])
+}
+```
+
+
+# Longitudinal change in the gut microbiome and multiomics
+```{r}
+# Filter the data to only patients that have multiple visits
+# For the patient with 3 visits, remove the middle visit, and rename their last visit as follow_up_1
+hf_long = hf_data_limGmb %>% filter(longitudinal==1)
+hf_long = hf_long[-2, ]
+hf_long[2,3] = "follow_up_1"
+
+#### Cohort-level changes in microbiome and circulating multi-omic features between baseline and follow-up visit ####
+# Indices for:
+# Families 261:277
+# Genera 278:303
+# Species 304:339
+# Pathways 340:370
+# Alpha diversity 371:374
+# Targeted metabolites 375:379
+# Cytokines 185:260
+# Targeted lipids 380:1129
+# Untargeted metabolites 1130:1596
+
+mix = c()
+for (i in 261:277){ # Microbiome families
+  fit1 = lmer(hf_long[,i] ~ age + sex + raceBinary + bmi + fiber + 
+                sweet_proc_carbs + salty_proc_carbs + meat + fish + cheese + 
+                visit_number + (1|participant_id), data = hf_long)
+  s = summary(fit1)
+  row = c(s$coefficients[,1], s$coefficients[,5])
+  mix = rbind(mix, row)
+}
+mix = as.data.frame(mix)
+colnames(mix) = c("Intercept coefficient", "Age coef", 
+                  "Sex coef", "RaceNW coef", "BMI coef", "fiber_coef",
+                  "sweet_proc_carb_coef", "salty_proc_carb_coef", 
+                  "meat_coef", "fish_coef", "cheese_coef", "visit_coef", 
+                  "Intercept p-value", "Age p-value", "Sex p-value", 
+                  "RaceNW p", "BMI p-value", "fiber_p", "sweet_proc_carb_p",
+                  "salty_proc_carb_p", "meat_p", "fish_p", "cheese_p", "visit_p")
+rownames(mix) = colnames(hf_long)[261:277]
+fdr = p.adjust(mix[,24], method = "fdr")
+mix = cbind(mix, fdr)
+write.xlsx(as.data.frame(mix), 
+           file = "/Desktop/hf_longitudinal_change_microbiome_and_multiomics_2026_03_25.xlsx", 
+           append = TRUE, sheetName = "families")
+```
+
+
+# HF improvement and gut microbiome
+```{r}
+# HF improvement metrics between baseline and follow-up visits:
+# nyha_improved_bfu
+# lvef_improved_bfu
+# oss_improved_bfu
+
+# Indices for:
+# Families 261:277
+# Genera 278:303
+# Species 304:339
+# Pathways 340:370
+# Alpha diversity 371:374
+# Targeted metabolites 375:379
+
+mix = c()
+for (i in 261:277){ # microbiome families
+  fit1 = lmer(hf_long[,i] ~ age + sex + raceBinary + bmi + fiber + 
+                sweet_proc_carbs + salty_proc_carbs + meat + fish + cheese + 
+                nyha_improved_bfu + (1|participant_id), data = hf_long)
+  s = summary(fit1)
+  row = c(s$coefficients[,1], s$coefficients[,5])
+  mix = rbind(mix, row)
+}
+mix = as.data.frame(mix)
+colnames(mix) = c("Intercept coefficient", "Age coef", 
+                  "Sex coef", "RaceNW coef", "BMI coef", "fiber_coef",
+                  "sweet_proc_carb_coef", "salty_proc_carb_coef", 
+                  "meat_coef", "fish_coef", "cheese_coef", "nyha_improved_coef", 
+                  "Intercept p-value", "Age p-value", "Sex p-value", 
+                  "RaceNW p", "BMI p-value", "fiber_p", "sweet_proc_carb_p",
+                  "salty_proc_carb_p", "meat_p", "fish_p", "cheese_p", "nyha_improved_p")
+rownames(mix) = colnames(hf_long)[261:277]
+fdr = p.adjust(mix[,24], method = "fdr")
+mix = cbind(mix, fdr)
+write.xlsx(as.data.frame(mix), 
+           file = "/Desktop/hf_clinical_change_microbiome_2026_03_25.xlsx", 
+           append = TRUE, sheetName = "families")
+```
+
+
+# Bifidobacterium multiomic associations
+```{r}
+# All HF patients: hf_data_limGmb
+# Indices 
+# Cytokines 185:260
+# Targeted lipids 380:1129
+# Untargeted metabolites 1130:1596
+# Targeted metabolites 375:379
+# Bile acids c(1311:1313, 1315:1316, 1334, 1381:1382, 1384, 1472, 1568, 1666:1674)
+
+mix = c()
+for (i in 185:260){     # cytokines
+  fit1 = lmer(hf_data_limGmb[,i] ~ age + sex + raceBinary + bmi + fiber + 
+                sweet_proc_carbs + salty_proc_carbs + meat + fish + cheese + 
+                bifidobacterium + (1|participant_id), data = hf_data_limGmb)
+  s = summary(fit1)
+  row = c(s$coefficients[,1], s$coefficients[,5])
+  mix = rbind(mix, row)
+}
+mix = as.data.frame(mix)
+colnames(mix) = c("Intercept coefficient", "Age coef", 
+                  "Sex coef", "RaceNW coef", "BMI coef", "fiber_coef",
+                  "sweet_proc_carb_coef", "salty_proc_carb_coef", 
+                  "meat_coef", "fish_coef", "cheese_coef", "bifidobacterium_coef", 
+                  "Intercept p-value", "Age p-value", "Sex p-value", 
+                  "RaceNW p", "BMI p-value", "fiber_p", "sweet_proc_carb_p",
+                  "salty_proc_carb_p", "meat_p", "fish_p", "cheese_p", "bifidobacterium_p")
+rownames(mix) = colnames(hf_data_limGmb)[185:260]
+fdr = p.adjust(mix[,24], method = "fdr")
+mix = cbind(mix, fdr)
+write.xlsx(as.data.frame(mix), 
+           file = "/Desktop/bifidobacterium_multiomic_associations_2026_03_25.xlsx", 
+           append = TRUE, sheetName = "cytokines")
+```
